@@ -5,6 +5,8 @@ import {
   signInWithPopup, 
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile,
+  sendPasswordResetEmail,
   signOut as fbSignOut 
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, getDoc, collection, onSnapshot } from 'firebase/firestore';
@@ -32,6 +34,7 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<boolean>;
   signupWithEmail: (email: string, pass: string, name?: string) => Promise<boolean>;
   loginWithEmail: (email: string, pass: string) => Promise<boolean>;
+  resetPassword: (email: string) => Promise<boolean>;
   loginAsDemoStudent: (collegeDomain?: string) => void;
   logout: () => Promise<void>;
   clearError: () => void;
@@ -57,6 +60,34 @@ export const PERSONAL_EMAIL_PROVIDERS = [
 export const RESTRICTED_ERROR_MESSAGE = 
   "Access Restricted: Please use your official institutional email address (e.g., yourname@cmrit.ac.in). Personal email providers like Gmail are not permitted.";
 
+function formatAuthError(err: any, mode: 'signin' | 'signup' | 'reset'): string {
+  const code = err?.code || '';
+  if (code === 'auth/operation-not-allowed') {
+    return 'Email/Password Sign-In is not enabled yet in Firebase Console (Authentication > Sign-in method > Enable Email/Password). Please enable it or use Google Sign-In.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid college email address (e.g., yourname@cmrit.ac.in), not a plain username.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'This college email is already registered. Switch to the Sign In tab (or use Google Sign-In if you registered with Google).';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password should be at least 6 characters.';
+  }
+  if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+    return mode === 'signin'
+      ? 'Incorrect college email or password—or this account has not been registered yet. If this is your first time, switch to "Register Account" (or click Sign In via Google).'
+      : 'Invalid credentials provided. Please check your college email and password.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many failed attempts. Please wait a minute or reset your password.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while reaching Firebase Authentication. Check your internet connection and retry.';
+  }
+  return err?.message || 'Authentication failed. Please try again.';
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -65,11 +96,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Dynamic Whitelist stored in Firestore 'whitelisted_domains'
   const [dynamicWhitelist, setDynamicWhitelist] = useState<string[]>(BANGALORE_COLLEGE_DOMAINS);
   const [whitelistedEntries, setWhitelistedEntries] = useState<WhitelistedDomain[]>([]);
 
-  // 1. Dynamic Firestore Listener for 'whitelisted_domains'
+  // Dynamic Firestore Listener for 'whitelisted_domains'
   useEffect(() => {
     let isMounted = true;
     try {
@@ -78,8 +108,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return;
 
         if (snapshot.empty) {
-          // If Firestore collection is empty, automatically seed the 50 college whitelist
-          console.log('Whitelisted domains collection is empty. Auto-seeding 50 Bangalore college domains...');
           await syncWhitelistedDomains();
           return;
         }
@@ -106,7 +134,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (isMounted) {
           setWhitelistedEntries(entries);
-          // If we have active domains from Firestore, use them; otherwise fallback to the 50 Bangalore list
           if (activeDomains.length > 0) {
             setDynamicWhitelist(activeDomains);
           }
@@ -119,27 +146,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isMounted = false;
         unsubscribe();
       };
-    } catch (e) {
+    } catch {
       console.warn('Firestore whitelisted_domains initialization notice');
     }
   }, []);
 
-  // Strict Validation: ONLY users with email addresses matching the whitelisted domains
-  // ALL public/personal email domains (including @gmail.com, @yahoo.com, @outlook.com) MUST be strictly blocked
   const validateCollegeDomain = (email: string | null | undefined): ValidationResult => {
     if (!email) {
-      return { isValid: false, domain: '', isPersonalProvider: false, message: 'Please enter an email address.' };
+      return { isValid: false, domain: '', isPersonalProvider: false, message: 'Please enter your official college email address.' };
     }
 
     const lower = email.toLowerCase().trim();
     const parts = lower.split('@');
-    if (parts.length !== 2 || !parts[1].includes('.')) {
-      return { isValid: false, domain: '', isPersonalProvider: false, message: 'Please enter a valid email address.' };
+    if (parts.length !== 2 || !parts[0] || !parts[1].includes('.')) {
+      return {
+        isValid: false,
+        domain: '',
+        isPersonalProvider: false,
+        message: 'Please enter your full official college email (e.g., yourname@cmrit.ac.in), not a plain username.'
+      };
     }
 
     const domain = parts[1].trim();
 
-    // 1. Strict check: reject all public and personal email providers immediately
     if (PERSONAL_EMAIL_PROVIDERS.includes(domain)) {
       return {
         isValid: false,
@@ -149,7 +178,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
-    // 2. Strict check against active Firestore whitelist (or default 50 college whitelist)
     const activeList = dynamicWhitelist.length > 0 ? dynamicWhitelist : BANGALORE_COLLEGE_DOMAINS;
     const isApproved = activeList.includes(domain);
 
@@ -165,45 +193,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { isValid: true, domain, isPersonalProvider: false };
   };
 
-  // Sync user profile with Firestore users collection
+  // Sync user profile with Firestore users collection while preserving saved profile fields
   const syncUserMetadata = async (user: User, domain: string, customName?: string) => {
     try {
       const userRef = doc(db, 'users', user.uid);
       const userDoc = await getDoc(userRef);
       const collegeName = getCollegeName(domain);
+      const existingData = userDoc.exists() ? userDoc.data() : null;
 
-      const profileData = {
-        uid: user.uid,
-        email: user.email || '',
-        collegeDomain: domain,
-        collegeName,
-        displayName: customName || user.displayName || `${collegeName} Student`,
-        accountType: 'real',
-        isBot: false,
-        role: 'student',
-        branch: 'Computer Science & Engineering',
-        year: 'Final Year (2026 Batch)',
-        registeredAt: serverTimestamp(),
-        lastLoginAt: serverTimestamp()
-      };
+      const resolvedName =
+        customName?.trim() ||
+        user.displayName ||
+        existingData?.displayName ||
+        `${collegeName} Student`;
 
       if (!userDoc.exists()) {
-        await setDoc(userRef, profileData, { merge: true });
+        await setDoc(userRef, {
+          uid: user.uid,
+          email: user.email || '',
+          collegeDomain: domain,
+          collegeName,
+          displayName: resolvedName,
+          accountType: 'real',
+          isBot: false,
+          role: 'student',
+          branch: 'Computer Science & Engineering',
+          year: 'Final Year (2026 Batch)',
+          registeredAt: serverTimestamp(),
+          lastLoginAt: serverTimestamp()
+        }, { merge: true });
       } else {
-        await setDoc(userRef, { lastLoginAt: serverTimestamp(), accountType: 'real', isBot: false }, { merge: true });
+        const updateFields: Record<string, any> = {
+          lastLoginAt: serverTimestamp(),
+          accountType: 'real',
+          isBot: false
+        };
+        if (customName?.trim()) {
+          updateFields.displayName = customName.trim();
+        }
+        await setDoc(userRef, updateFields, { merge: true });
       }
 
       const activeProfile: UserProfile = {
         uid: user.uid,
         email: user.email || '',
-        displayName: customName || user.displayName || `${collegeName} Student`,
+        displayName: resolvedName,
         collegeDomain: domain,
         collegeName,
-        branch: 'Computer Science & Engineering',
-        year: 'Final Year (2026 Batch)',
-        role: 'student',
+        branch: existingData?.branch || 'Computer Science & Engineering',
+        year: existingData?.year || 'Final Year (2026 Batch)',
+        usn: existingData?.usn,
+        role: existingData?.role === 'admin' ? 'admin' : 'student',
         accountType: 'real',
-        isBot: false
+        isBot: false,
+        submissionsCount: existingData?.submissionsCount ?? 0
       };
 
       setUserProfile(activeProfile);
@@ -213,7 +256,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Purge any legacy demo user from localStorage
     localStorage.removeItem('gradflow_demo_user');
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -224,7 +266,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await syncUserMetadata(user, validation.domain);
           setError(null);
         } else {
-          // Immediately reject non-college domain, force sign-out, clear state
           setError(validation.message || RESTRICTED_ERROR_MESSAGE);
           await fbSignOut(auth);
           setCurrentUser(null);
@@ -273,7 +314,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signupWithEmail = async (email: string, pass: string, name?: string): Promise<boolean> => {
     setError(null);
-    const validation = validateCollegeDomain(email);
+    const cleanEmail = email.trim();
+    const cleanName = name?.trim();
+    const validation = validateCollegeDomain(cleanEmail);
     if (!validation.isValid) {
       setError(validation.message || RESTRICTED_ERROR_MESSAGE);
       return false;
@@ -281,25 +324,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       localStorage.removeItem('gradflow_demo_user');
-      const cred = await createUserWithEmailAndPassword(auth, email, pass);
-      await syncUserMetadata(cred.user, validation.domain, name);
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, pass);
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
+      }
+      await syncUserMetadata(cred.user, validation.domain, cleanName);
       return true;
     } catch (err: any) {
       console.error('Email Signup Error:', err);
-      if (err.code === 'auth/email-already-in-use') {
-        setError('This institutional email is already registered. Please log in.');
-      } else if (err.code === 'auth/weak-password') {
-        setError('Password should be at least 6 characters.');
-      } else {
-        setError(err.message || 'Failed to create student account.');
-      }
+      setError(formatAuthError(err, 'signup'));
       return false;
     }
   };
 
   const loginWithEmail = async (email: string, pass: string): Promise<boolean> => {
     setError(null);
-    const validation = validateCollegeDomain(email);
+    const cleanEmail = email.trim();
+    const validation = validateCollegeDomain(cleanEmail);
     if (!validation.isValid) {
       setError(validation.message || RESTRICTED_ERROR_MESSAGE);
       return false;
@@ -307,16 +348,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       localStorage.removeItem('gradflow_demo_user');
-      const cred = await signInWithEmailAndPassword(auth, email, pass);
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
       await syncUserMetadata(cred.user, validation.domain);
       return true;
     } catch (err: any) {
       console.error('Email Login Error:', err);
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-        setError('Invalid college email or password. Please check your credentials.');
-      } else {
-        setError(err.message || 'Failed to sign in.');
-      }
+      setError(formatAuthError(err, 'signin'));
+      return false;
+    }
+  };
+
+  const resetPassword = async (email: string): Promise<boolean> => {
+    setError(null);
+    const cleanEmail = email.trim();
+    const validation = validateCollegeDomain(cleanEmail);
+    if (!validation.isValid) {
+      setError(validation.message || RESTRICTED_ERROR_MESSAGE);
+      return false;
+    }
+
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return true;
+    } catch (err: any) {
+      console.error('Password Reset Error:', err);
+      setError(formatAuthError(err, 'reset'));
       return false;
     }
   };
@@ -372,6 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGoogle,
         signupWithEmail,
         loginWithEmail,
+        resetPassword,
         loginAsDemoStudent,
         logout,
         clearError,

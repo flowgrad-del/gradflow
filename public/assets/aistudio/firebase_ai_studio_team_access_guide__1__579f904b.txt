@@ -1,0 +1,100 @@
+====================================================================
+GRADFLOW / GOOGLE AI STUDIO + FIREBASE TEAM ACCESS & LOGIN GUIDE
+====================================================================
+
+This guide explains:
+1. How teammates get access to the Firebase project & database.
+2. How to fix the "auth/unauthorized-domain" login error when opening
+   the project in Google AI Studio from a new account or preview link.
+
+--------------------------------------------------------------------
+PART 1: GIVE TEAMMATES ACCESS TO FIREBASE & FIRESTORE (OWNER ONLY)
+--------------------------------------------------------------------
+(Do this once from the project owner account: flowgrad4@gmail.com)
+
+Step 1: Open Firebase Console
+- Go to https://console.firebase.google.com and sign in with the
+  owner email (flowgrad4@gmail.com).
+- Click on your project (gradflow / gen-lang-client-0474675778).
+
+Step 2: Open Project Users & Permissions
+- On the left sidebar, click the gear icon (Project settings).
+- Go to "Users and permissions".
+
+Step 3: Add Teammates as Editors
+- Click "Add member".
+- Enter your teammate's email ID.
+- Choose the role: "Editor".
+- Click "Add member" / "Save".
+- Repeat for each teammate or alternate email ID you use.
+  (Note: Adding members on the free Spark plan does not require
+  upgrading to a paid plan.)
+
+--------------------------------------------------------------------
+PART 2: FIX "auth/unauthorized-domain" WHEN TESTING LOGIN / SIGN-UP
+--------------------------------------------------------------------
+Why this happens:
+Every time you or a teammate open the project preview in Google AI
+Studio from a new session, account, or link, the preview runs on a
+web address that Firebase hasn't approved yet. Until that domain is
+added to Firebase's "Authorized domains" list, login/sign-up shows:
+"Firebase: Error (auth/unauthorized-domain)."
+
+Step 1: Open the Project Preview in Google AI Studio
+- Open your project in Google AI Studio and wait for your website
+  preview screen to load.
+
+Step 2: Copy ONLY the Preview Domain Name
+Choose whichever method is easiest for you:
+- Method A (New Tab): Click the "Open in new tab" icon (small square
+  with an arrow pointing out) at the top of the preview. Copy the
+  website address from your browser's top address bar.
+- Method B (Inspect): Right-click inside the preview, click
+  "Inspect", find the <iframe ... src="https://..."> line, and copy
+  the link inside src="...".
+
+IMPORTANT: Clean up the link before adding it!
+- Remove "https://" at the beginning.
+- Remove everything after ".app" or ".com" (like "/" or
+  "?__session_index=1").
+- Example of what to keep:
+  ais-dev-pjrwnypzip227fjhc4uflq-216819531071.asia-east1.run.app
+
+Step 3: Open Firebase Authentication Settings
+- Go to https://console.firebase.google.com and open your project
+  (gradflow / gen-lang-client-0474675778).
+- On the left sidebar, click "Authentication".
+- Near the top of the Authentication page, click the "Settings" tab.
+- In the left sub-menu under "Domains", click "Authorized domains".
+
+Step 4: Add the Domain
+- Click the blue "Add domain" button on the right.
+- Paste your cleaned domain name (no https://, no slashes).
+- Click "Add".
+- Confirm it appears in the "Authorized domains" list.
+
+Step 5: Refresh AI Studio & Test Login
+- Go back to your Google AI Studio browser tab.
+- Refresh/reload the page.
+- Try signing in or registering on your website preview again.
+- The red "auth/unauthorized-domain" error should now be gone.
+
+--------------------------------------------------------------------
+TROUBLESHOOTING & QUICK REMINDERS FOR THE TEAM
+--------------------------------------------------------------------
+- Preview URL changed later?
+  Google AI Studio preview links can sometimes change if a preview
+  resets. If the login error comes back later, just copy the new
+  domain from the preview and add it to "Authorized domains" using
+  Part 2 (Steps 1 to 5).
+
+- Project / database details to keep consistent:
+  * Project ID: gen-lang-client-0474675778
+  * Firestore Database ID: ai-studio-gradflow-2c503e72-6238-4477-8b1a-74fb303db1b4
+  * Do NOT create a separate new database when working in AI Studio;
+    keep the app pointing to the shared Flowgrad project/database.
+
+- Still getting "no access" to Firestore or Firebase Console?
+  Check Part 1 to make sure that specific email address has been
+  added with the "Editor" role.
+====================================================================
