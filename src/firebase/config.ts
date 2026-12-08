@@ -1,7 +1,27 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-import firebaseConfig from '@/firebase-applet-config.json';
+
+const localConfigs = import.meta.glob('/firebase-applet-config.json', { eager: true }) as Record<
+  string,
+  { default?: Record<string, string> }
+>;
+const localConfig = localConfigs['/firebase-applet-config.json']?.default;
+
+const firebaseConfig = {
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig?.projectId || 'gen-lang-client-0474675778',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || localConfig?.appId || '1:884925292822:web:8537cb67dd3348b722f037',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || localConfig?.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig?.authDomain || 'gen-lang-client-0474675778.firebaseapp.com',
+  firestoreDatabaseId:
+    import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+    localConfig?.firestoreDatabaseId ||
+    'ai-studio-gradflow-2c503e72-6238-4477-8b1a-74fb303db1b4',
+  storageBucket:
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig?.storageBucket || 'gen-lang-client-0474675778.firebasestorage.app',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig?.messagingSenderId || '884925292822',
+};
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);

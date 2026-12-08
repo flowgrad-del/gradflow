@@ -472,12 +472,33 @@ async function runScraper() {
   }
 
   const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const localConfig = fs.existsSync(configPath)
+    ? JSON.parse(fs.readFileSync(configPath, 'utf8'))
+    : {};
+
+  const firebaseApiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || localConfig.apiKey;
+  if (!firebaseApiKey) {
+    console.error('[ERROR] FIREBASE_API_KEY environment variable is not set (and firebase-applet-config.json is absent). Add FIREBASE_API_KEY in GitHub Repository Secrets.');
+    process.exit(1);
+  }
+
+  const firebaseConfig = {
+    projectId: process.env.VITE_FIREBASE_PROJECT_ID || localConfig.projectId || 'gen-lang-client-0474675778',
+    appId: process.env.VITE_FIREBASE_APP_ID || localConfig.appId || '1:884925292822:web:8537cb67dd3348b722f037',
+    apiKey: firebaseApiKey,
+    authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig.authDomain || 'gen-lang-client-0474675778.firebaseapp.com',
+    firestoreDatabaseId:
+      process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+      localConfig.firestoreDatabaseId ||
+      'ai-studio-gradflow-2c503e72-6238-4477-8b1a-74fb303db1b4',
+    storageBucket:
+      process.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig.storageBucket || 'gen-lang-client-0474675778.firebasestorage.app',
+    messagingSenderId:
+      process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig.messagingSenderId || '884925292822',
+  };
+
   const app = initializeApp(firebaseConfig);
-  const db = getFirestore(
-    app,
-    firebaseConfig.firestoreDatabaseId || 'ai-studio-gradflow-2c503e72-6238-4477-8b1a-74fb303db1b4'
-  );
+  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   console.log('[FIREBASE] Connected to project:', firebaseConfig.projectId);
 
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
