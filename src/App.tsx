@@ -58,6 +58,7 @@ const MainApp: React.FC = () => {
   // Connect to Firestore & listen to changes
   useEffect(() => {
     testFirebaseConnection();
+    if (!db) return;
 
     // Listen to interview_feedback collection
     try {
@@ -99,6 +100,7 @@ const MainApp: React.FC = () => {
 
   // Listen to opportunities collection
   useEffect(() => {
+    if (!db) return;
     try {
       const oppQuery = query(collection(db, 'opportunities'));
       const unsubscribeOpp = onSnapshot(
@@ -157,10 +159,12 @@ const MainApp: React.FC = () => {
 
       // Attempt Firestore write
       try {
-        addDoc(collection(db, 'opportunities'), {
-          ...newScrapedOpportunity,
-          createdAt: serverTimestamp()
-        });
+        if (db) {
+          addDoc(collection(db, 'opportunities'), {
+            ...newScrapedOpportunity,
+            createdAt: serverTimestamp()
+          });
+        }
       } catch (e) {
         // Safe fallback
       }

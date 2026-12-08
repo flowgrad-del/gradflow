@@ -101,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Dynamic Firestore Listener for 'whitelisted_domains'
   useEffect(() => {
+    if (!db) return;
     let isMounted = true;
     try {
       const domainsCol = collection(db, 'whitelisted_domains');
@@ -257,6 +258,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     localStorage.removeItem('gradflow_demo_user');
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
@@ -283,6 +288,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async (): Promise<boolean> => {
     setError(null);
+    if (!auth) {
+      setError('Firebase configuration is missing. Ensure firebase-applet-config.json is present or FIREBASE_API_KEY secret is set.');
+      return false;
+    }
     try {
       localStorage.removeItem('gradflow_demo_user');
       const result = await signInWithPopup(auth, googleProvider);
@@ -322,6 +331,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
+    if (!auth) {
+      setError('Firebase configuration is missing. Ensure firebase-applet-config.json is present or FIREBASE_API_KEY secret is set.');
+      return false;
+    }
+
     try {
       localStorage.removeItem('gradflow_demo_user');
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, pass);
@@ -346,6 +360,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
+    if (!auth) {
+      setError('Firebase configuration is missing. Ensure firebase-applet-config.json is present or FIREBASE_API_KEY secret is set.');
+      return false;
+    }
+
     try {
       localStorage.removeItem('gradflow_demo_user');
       const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
@@ -364,6 +383,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const validation = validateCollegeDomain(cleanEmail);
     if (!validation.isValid) {
       setError(validation.message || RESTRICTED_ERROR_MESSAGE);
+      return false;
+    }
+
+    if (!auth) {
+      setError('Firebase configuration is missing. Ensure firebase-applet-config.json is present or FIREBASE_API_KEY secret is set.');
       return false;
     }
 
@@ -401,7 +425,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUserProfile(null);
     setCurrentUser(null);
     try {
-      await fbSignOut(auth);
+      if (auth) await fbSignOut(auth);
     } catch (err) {
       console.error('Sign-out error:', err);
     }
