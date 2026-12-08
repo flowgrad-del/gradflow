@@ -105,10 +105,19 @@ const MainApp: React.FC = () => {
         oppQuery,
         (snapshot) => {
           if (!snapshot.empty) {
-            const liveOpps: Opportunity[] = snapshot.docs.map(doc => ({
-              id: doc.id,
-              ...doc.data()
-            } as Opportunity));
+            const getMillis = (val: any): number => {
+              if (!val) return 0;
+              if (typeof val?.toMillis === 'function') return val.toMillis();
+              if (typeof val?.seconds === 'number') return val.seconds * 1000;
+              const parsed = Date.parse(String(val));
+              return Number.isNaN(parsed) ? 0 : parsed;
+            };
+            const liveOpps: Opportunity[] = snapshot.docs
+              .map(doc => ({
+                id: doc.id,
+                ...doc.data()
+              } as Opportunity))
+              .sort((a, b) => getMillis(b.createdAt) - getMillis(a.createdAt));
             setOpportunities([...liveOpps, ...INITIAL_OPPORTUNITIES.filter(s => !liveOpps.some(l => l.title === s.title))]);
           }
         },
