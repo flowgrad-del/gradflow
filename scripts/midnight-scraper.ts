@@ -100,7 +100,8 @@ async function fetchDevpostHackathons(limit = 6): Promise<RawFeedItem[]> {
         const themes = Array.isArray(h.themes)
           ? h.themes.map((t: any) => t?.name).filter(Boolean)
           : [];
-        const cleanPrize = stripHtml(String(h.prize_amount || 'Prize Pool Available'));
+        const rawPrize = stripHtml(String(h.prize_amount || '')).trim();
+        const cleanPrize = /\d/.test(rawPrize) ? rawPrize.replace(/\$\s*/g, 'USD ').trim() : '';
         return {
           source: 'Devpost',
           defaultType: 'Hackathon' as const,
@@ -109,9 +110,9 @@ async function fetchDevpostHackathons(limit = 6): Promise<RawFeedItem[]> {
           link: String(h.url).trim(),
           deadlineHint: String(h.submission_period_dates || h.time_left_to_submission || 'Open Now'),
           locationHint: String(h.displayed_location?.location || 'Online'),
-          prizeOrStipendHint: cleanPrize || 'Prize Pool',
+          prizeOrStipendHint: cleanPrize,
           skillsHint: themes.length > 0 ? themes.slice(0, 5) : ['AI / ML', 'Full Stack', 'Problem Solving'],
-          rawText: `Source: Devpost. Title: ${h.title}. Organizer: ${h.organization_name || 'Devpost'}. Location: ${h.displayed_location?.location || 'Online'}. Themes: ${themes.join(', ') || 'Software Engineering & AI'}. Dates: ${h.submission_period_dates || ''}. Time left: ${h.time_left_to_submission || ''}. Prize: ${cleanPrize}.`
+          rawText: `Source: Devpost. Title: ${h.title}. Organizer: ${h.organization_name || 'Devpost'}. Location: ${h.displayed_location?.location || 'Online'}. Themes: ${themes.join(', ') || 'Software Engineering & AI'}. Dates: ${h.submission_period_dates || ''}. Time left: ${h.time_left_to_submission || ''}. Prize: ${cleanPrize || 'Not specified'}.`
         };
       });
   } catch (err: any) {
@@ -143,9 +144,12 @@ async function fetchDevfolioHackathons(limit = 6): Promise<RawFeedItem[]> {
         ? 'Online / Remote'
         : [h.city, h.state, h.country].filter(Boolean).join(', ') || 'India (In-Person)';
       const themes = Array.isArray(h.themes) ? h.themes.map((t: any) => t?.name || t).filter(Boolean) : [];
-      const prizeText = Array.isArray(h.prizes) && h.prizes.length > 0
-        ? String(h.prizes[0]?.desc || 'Cash Prizes & Goodies')
-        : 'Cash Prizes & Swag';
+      const rawDevfolioPrize = Array.isArray(h.prizes) && h.prizes.length > 0
+        ? stripHtml(String(h.prizes[0]?.desc || ''))
+        : '';
+      const prizeText = /(?:INR|Rs\.?|₹|\$|USD|EUR|GBP|Lakh|Crore|\d{1,3}(?:,\d{2,3})+)/i.test(rawDevfolioPrize)
+        ? rawDevfolioPrize.replace(/\$\s*/g, 'USD ').trim()
+        : '';
       const desc = stripHtml(String(h.tagline || h.desc || 'Student developer hackathon on Devfolio.')).slice(0, 500);
 
       results.push({
@@ -191,7 +195,7 @@ async function fetchHackerEarthEvents(limit = 5): Promise<RawFeedItem[]> {
           link: String(e.url).trim(),
           deadlineHint: endStr,
           locationHint: 'Online (Global)',
-          prizeOrStipendHint: 'Prizes & Hiring Challenge',
+          prizeOrStipendHint: '',
           skillsHint: ['Algorithms', 'System Design', 'AI / Coding'],
           rawText: `Source: HackerEarth. Title: ${e.title}. Status: ${e.status}. End Date: ${endStr}. Details: ${cleanDesc}`
         };
@@ -238,7 +242,7 @@ async function fetchSimplifyInternships(limit = 6): Promise<RawFeedItem[]> {
         link: String(x.url).trim(),
         deadlineHint: terms,
         locationHint: locs,
-        prizeOrStipendHint: 'Paid Engineering Internship',
+        prizeOrStipendHint: '',
         skillsHint: [category, 'DSA', 'Python / Java / TypeScript'],
         rawText: `Company: ${x.company_name}. Role: ${x.title}. Category: ${category}. Terms: ${terms}. Locations: ${locs}. Direct career application link.`
       };
@@ -271,7 +275,7 @@ async function fetchRemotiveInternships(limit = 4): Promise<RawFeedItem[]> {
         link: String(j.url).trim(),
         deadlineHint: 'Rolling Applications',
         locationHint: String(j.candidate_required_location || 'Remote (Worldwide)'),
-        prizeOrStipendHint: String(j.salary || 'Competitive Paid Role'),
+        prizeOrStipendHint: j.salary && /\d/.test(String(j.salary)) ? String(j.salary).replace(/\$\s*/g, 'USD ').trim() : '',
         skillsHint: tags,
         rawText: `Source: Remotive. Role: ${j.title}. Company: ${j.company_name}. Location: ${j.candidate_required_location || 'Remote'}. Salary: ${j.salary || 'Competitive'}. Description: ${cleanDesc}`
       };
@@ -305,7 +309,7 @@ async function fetchCodeforcesContests(limit = 4): Promise<RawFeedItem[]> {
         link: `https://codeforces.com/contests/${c.id}`,
         deadlineHint: startDate,
         locationHint: 'Online (Global)',
-        prizeOrStipendHint: 'Global Rating & Standings',
+        prizeOrStipendHint: '',
         skillsHint: ['Competitive Programming', 'DSA', 'Algorithms', 'C++ / Python'],
         rawText: `Source: Codeforces. Contest: ${c.name}. Format: ${c.type || 'CF'}. Date: ${startDate}. Duration: ${hours} hours. Competitive algorithmic programming contest.`
       };
@@ -336,7 +340,7 @@ async function fetchCodeChefContests(limit = 3): Promise<RawFeedItem[]> {
           link: `https://www.codechef.com/${c.contest_code}`,
           deadlineHint: startDate,
           locationHint: 'Online (Global)',
-          prizeOrStipendHint: 'Rating + Laddus / Prizes',
+          prizeOrStipendHint: '',
           skillsHint: ['Competitive Programming', 'Data Structures', 'Algorithms'],
           rawText: `Source: CodeChef. Contest: ${c.contest_name} (${c.contest_code}). Start Date: ${startDate}. Duration: ${c.contest_duration || 120} minutes.`
         };
@@ -380,7 +384,7 @@ async function fetchUnstopOpportunities(
         ? 'Online / Remote'
         : 'India';
 
-      let rewardHint = 'Certificate & Rewards';
+      let rewardHint = '';
       if (item.jobDetail?.min_salary || item.jobDetail?.max_salary) {
         const min = item.jobDetail.min_salary;
         const max = item.jobDetail.max_salary;
@@ -599,7 +603,7 @@ Output JSON matching schema:
   "location": string,
   "requiredSkills": string[] (3 to 5 concise technical skills),
   "descriptionSummary": string (under 40 words),
-  "stipendOrPrize": string
+  "stipendOrPrize": string (ONLY include an exact numeric monetary prize or stipend if explicitly stated, without '$', e.g. 'INR 50,000' or 'USD 3,000'; otherwise return "")
 }`;
 
         let parsed: Record<string, any> = {};
@@ -609,6 +613,15 @@ Output JSON matching schema:
         } catch (aiErr: any) {
           console.warn(`[GEMINI FALLBACK] Using structured raw metadata for "${feed.title}":`, aiErr.message);
         }
+
+        const rawReward = String(parsed.stipendOrPrize || feed.prizeOrStipendHint || '').trim();
+        const hasNumericMoney =
+          /(?:INR|Rs\.?|₹|\$|USD|EUR|€|GBP|£)\s*\d|\d[\d,.]*\s*(?:INR|Rs\.?|₹|USD|EUR|GBP|LPA|Lakhs?|Crores?|[kKlL]\b|\/\s*(?:mo|month|wk|week|yr|year))|\d{1,3}(?:,\d{2,3})+/i.test(
+            rawReward
+          ) && /\d/.test(rawReward.replace(/\b20[2-3]\d\b/g, ''));
+        const cleanReward = hasNumericMoney
+          ? rawReward.replace(/\$\s*/g, 'USD ').replace(/\s+/g, ' ').trim().slice(0, 95)
+          : '';
 
         const docPayload = {
           title: String(parsed.title || feed.title).slice(0, 195),
@@ -625,7 +638,7 @@ Output JSON matching schema:
           descriptionSummary: String(
             parsed.descriptionSummary || stripHtml(feed.rawText).slice(0, 220)
           ).slice(0, 1900),
-          stipendOrPrize: String(parsed.stipendOrPrize || feed.prizeOrStipendHint).slice(0, 95),
+          stipendOrPrize: cleanReward,
           createdAt: serverTimestamp()
         };
 

@@ -15,6 +15,31 @@ interface OpportunitiesFeedProps {
   openScraperModal: () => void;
 }
 
+function normalizeTypeLabel(rawType?: string): 'Internship' | 'Hackathon' | 'Competition' | 'Job' {
+  const lower = String(rawType || '').toLowerCase();
+  if (lower.includes('intern')) return 'Internship';
+  if (lower.includes('hack')) return 'Hackathon';
+  if (lower.includes('comp') || lower.includes('contest') || lower.includes('challenge')) return 'Competition';
+  return 'Job';
+}
+
+function getKnownMoneyValue(raw?: string): string | null {
+  if (!raw) return null;
+  const text = raw.trim();
+  if (!text) return null;
+
+  const hasMoneyAmount =
+    /(?:INR|Rs\.?|₹|\$|USD|EUR|€|GBP|£)\s*\d|\d[\d,.]*\s*(?:INR|Rs\.?|₹|USD|EUR|GBP|LPA|Lakhs?|Crores?|[kKlL]\b|\/\s*(?:mo|month|wk|week|yr|year))|\d{1,3}(?:,\d{2,3})+/i.test(
+      text
+    );
+  if (!hasMoneyAmount) return null;
+
+  const withoutYears = text.replace(/\b20[2-3]\d\b/g, '').trim();
+  if (!/\d/.test(withoutYears)) return null;
+
+  return text.replace(/\$\s*/g, 'USD ').replace(/\s+/g, ' ').trim();
+}
+
 export const OpportunitiesFeed: React.FC<OpportunitiesFeedProps> = ({
   opportunities
 }) => {
@@ -44,9 +69,11 @@ export const OpportunitiesFeed: React.FC<OpportunitiesFeedProps> = ({
       {/* Opportunities Card Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full box-border">
         {opportunities.map((opp, idx) => {
+          const singleWordType = normalizeTypeLabel(opp.type);
+          const knownMoney = getKnownMoneyValue(opp.stipendOrPrize);
           const typeBadgeColor = 
-            opp.type === 'Internship' ? 'bg-[#FFF3E0] text-[#E64A19] border-[#FF5722]' :
-            opp.type === 'Hackathon' ? 'bg-purple-50 text-purple-700 border-purple-300' :
+            singleWordType === 'Internship' ? 'bg-[#FFF3E0] text-[#E64A19] border-[#FF5722]' :
+            singleWordType === 'Hackathon' ? 'bg-purple-50 text-purple-700 border-purple-300' :
             'bg-amber-50 text-amber-700 border-amber-300';
 
           return (
@@ -59,7 +86,7 @@ export const OpportunitiesFeed: React.FC<OpportunitiesFeedProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                   <div className="min-w-0">
                     <span className={`inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md border-2 ${typeBadgeColor}`}>
-                      {opp.type}
+                      {singleWordType}
                     </span>
                     <h3 className="text-base sm:text-lg font-black text-[#111111] mt-2 font-sans leading-snug">
                       {opp.title}
@@ -69,10 +96,10 @@ export const OpportunitiesFeed: React.FC<OpportunitiesFeedProps> = ({
                     </div>
                   </div>
 
-                  {opp.stipendOrPrize && (
+                  {knownMoney && (
                     <div className="self-start sm:self-auto shrink-0">
                       <span className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-[#111111] text-emerald-400 text-[11px] sm:text-xs font-mono font-bold border border-black shadow-xs">
-                        <span className="truncate">{opp.stipendOrPrize}</span>
+                        <span className="truncate">{knownMoney}</span>
                       </span>
                     </div>
                   )}
